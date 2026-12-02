@@ -5,7 +5,6 @@ Run:  streamlit run app.py
 from __future__ import annotations
 
 import tempfile
-import time
 from datetime import datetime
 from datetime import time as dt_time
 from pathlib import Path
@@ -14,14 +13,14 @@ import pandas as pd
 import streamlit as st
 
 import config
+import mission_runner
 from database.db import get_db
 from database.frame_indexer import FrameIndexer
 from drone.text_frames import SAMPLE_SCRIPT
 from models import SEVERITY_ORDER
-from pipeline import SurveillancePipeline, default_start_time, run_demo
+from pipeline import default_start_time, run_demo
 from ui import components as ui
 from utils.summarizer import build_summary, narrative_summary, one_sentence_summary, summary_markdown
-from vision.image_analyzer import get_analyzer
 
 st.set_page_config(page_title="Drone Security Analyst", page_icon="🛰️", layout="wide",
                    initial_sidebar_state="expanded")
@@ -59,6 +58,43 @@ def vision_backend_label() -> str:
 if "_new_session" in st.session_state:
     st.session_state.session_id = st.session_state.pop("_new_session")
 
+# --------------------------------------------------------------------------- background missions
+def finish_mission_once(m: mission_runner.Mission) -> None:
+    """When a background mission ends, select its session once and refresh the whole app."""
+    if m.active or not m.session_id or st.session_state.get("_mission_done") == m.session_id:
+        return
+    st.session_state["_mission_done"] = m.session_id
+    st.session_state["_new_session"] = m.session_id
+    if m.status == "error":
+        st.toast(f"Mission failed – {m.error}", icon="⚠️")
+    else:
+        st.toast(f"Mission {m.status} – session {m.session_id} ({m.done} frames, {m.n_alerts} alerts)", icon="✅")
+    st.rerun(scope="app")
+
+
+def _mission_status_body() -> None:
+    m = mission_runner.current()
+    if m is None:
+        return
+    if m.active:
+        what = ("Loading vision models…" if m.status in ("starting", "loading")
+                else f"Frame {m.done}/{m.total} · {m.n_alerts} alerts")
+        st.markdown(f"<div class='panel' style='padding:10px 12px'><div class='panel-title'>Mission running</div>"
+                    f"<div class='status-row'><span>{ui.esc(m.spec.label)}</span></div>"
+                    f"<div class='status-row'><span>{ui.esc(what)}</span></div></div>", unsafe_allow_html=True)
+        st.progress(m.progress)
+        if st.button("■ Stop mission", width="stretch", key="stop_mission"):
+            m.stop()
+    finish_mission_once(m)
+
+
+def mission_status() -> None:
+    """Sidebar progress for a running mission; polls every 2 s only while one is active or unannounced."""
+    m = mission_runner.current()
+    pending = m is not None and (m.active or (m.session_id and st.session_state.get("_mission_done") != m.session_id))
+    st.fragment(run_every=2.0 if pending else None)(_mission_status_body)()
+
+
 # --------------------------------------------------------------------------- sidebar
 with st.sidebar:
     st.markdown(
@@ -88,6 +124,7 @@ with st.sidebar:
         f"<div class='status-row'><span>Agent</span><b>{ui.esc(agent_backend)}</b></div>"
         f"<div class='status-row'><span>Database</span><b>SQLite · {len(sessions)} sessions</b></div></div>",
         unsafe_allow_html=True)
+    mission_status()
     with st.expander("Data management"):
         if st.button("Run scripted patrol again", width="stretch"):
             st.session_state["_new_session"] = run_demo(db)
@@ -220,18 +257,18 @@ def page_live() -> None:
             v3.number_input("Max seconds between frames", 0.2, 30.0, config.FRAME_SAMPLE_SECONDS, 0.1, key="every",
                             help="Short clips are sampled more densely automatically (at least 15 frames).")
             v4.number_input("Loitering after (seconds of footage)", 3, 600, 15, 1, key="v_loiter")
-        go = st.button("▶  Start mission", type="primary")
-        st.caption("Stay on this page until the mission finishes – switching pages stops processing.")
+        current = mission_runner.current()
+        go = st.button("▶  Start mission", type="primary", disabled=current is not None and current.active)
+        st.caption("The mission runs in the background: you can switch pages while it processes; "
+                   "progress shows in the sidebar.")
 
-    feed_col, side_col = st.columns([1.75, 1])
-    feed = feed_col.empty()
-    progress = feed_col.empty()
-    tele = side_col.empty()
-    dets = side_col.empty()
-    ticker = st.empty()
+    def layout():
+        feed_col, side_col = st.columns([1.75, 1])
+        return feed_col, feed_col.empty(), feed_col.empty(), side_col.empty(), side_col.empty(), st.empty()
 
-    def render(rec_frame: dict, alerts_so_far: list, events_so_far: list, sess_alerts: pd.DataFrame,
+    def render(ph, rec_frame: dict, alerts_so_far: list, events_so_far: list, sess_alerts: pd.DataFrame,
                sess_frames: pd.DataFrame, live: bool) -> None:
+        _, feed, _, tele, dets, ticker = ph
         sevs = [a["severity"] for a in alerts_so_far if a["frame_id"] == rec_frame["frame_id"]]
         top = max(sevs, key=lambda s: SEVERITY_ORDER[s]) if sevs else None
         feed.markdown(ui.camera_tile(rec_frame, top, live=live, width=960), unsafe_allow_html=True)
@@ -258,60 +295,61 @@ def page_live() -> None:
 
     if go:
         mode = {"Simulated patrol": "simulation", "Text frames": "text"}.get(source, "video")
-        with st.spinner("Loading vision models (first Hugging Face load can take a few minutes)…"
-                        if backend == "hf" or (backend == "auto" and mode == "video") else "Preparing…"):
-            pipe = SurveillancePipeline(db, analyzer=get_analyzer(mode, backend))
-        if source == "Simulated patrol":
-            gen = pipe.run_simulation()
-        elif source == "Text frames":
-            gen = pipe.run_text(st.session_state.get("text_script", SAMPLE_SCRIPT))
-        else:
+        spec = mission_runner.MissionSpec(mode=mode, backend=backend, speed=speed, label=source)
+        if mode == "text":
+            spec.script = st.session_state.get("text_script", SAMPLE_SCRIPT)
+        elif mode == "video":
             path = None
             if source == "Upload video" and upload is not None:
-                tmp = Path(tempfile.gettempdir()) / f"dsa_{upload.name}"
-                tmp.write_bytes(upload.getbuffer())
-                path = tmp
+                path = Path(tempfile.gettempdir()) / f"dsa_{upload.name}"
+                path.write_bytes(upload.getbuffer())
             elif source == "Sample video":
                 path = st.session_state.get("sample_vid")
             if not path:
                 st.warning("Choose a video first.")
                 return
             zone_sel = st.session_state.get("v_zone", "Main Gate")
-            gen = pipe.run_video(
-                path,
-                start_time=datetime.combine(datetime.now().date(), st.session_state.get("v_start", dt_time(23, 58))),
-                every_seconds=float(st.session_state.get("every", config.FRAME_SAMPLE_SECONDS)),
-                zone=None if zone_sel == "Patrol all zones" else zone_sel,
-                loiter_seconds=float(st.session_state.get("v_loiter", 15)),
-            )
-        alerts_so_far, events_so_far = [], []
-        for res in gen:
-            r = res.record
-            f = db.frame(pipe.session_id, r.frame_id)
-            alerts_so_far += [{"ts": a.timestamp.isoformat(), "severity": a.severity, "message": a.message,
-                               "frame_id": a.frame_id} for a in res.alerts]
-            events_so_far += [{"ts": e.timestamp.isoformat(), "description": e.description, "frame_id": e.frame_id}
-                              for e in res.events]
-            render(f, alerts_so_far, events_so_far, db.alerts(pipe.session_id), db.frames(pipe.session_id), True)
-            progress.progress((r.frame_id + 1) / res.total,
-                              text=f"Frame {r.frame_id + 1}/{res.total} · {r.analysis.backend} · "
-                                   f"{len(alerts_so_far)} alerts")
-            if speed:
-                time.sleep(speed)
-        st.session_state["_new_session"] = pipe.session_id
-        st.toast(f"Mission complete – session {pipe.session_id}", icon="✅")
+            spec.video_path = Path(path)
+            spec.label = f"Video: {Path(path).name}"
+            spec.start_time = datetime.combine(datetime.now().date(), st.session_state.get("v_start", dt_time(23, 58)))
+            spec.every_seconds = float(st.session_state.get("every", config.FRAME_SAMPLE_SECONDS))
+            spec.zone = None if zone_sel == "Patrol all zones" else zone_sel
+            spec.loiter_seconds = float(st.session_state.get("v_loiter", 15))
+        mission_runner.start_mission(spec, db)
         st.rerun()
+
+    m = mission_runner.current()
+    if m is not None and m.active:
+        @st.fragment(run_every=1.0)
+        def live_view() -> None:
+            mm = mission_runner.current()
+            ph = layout()
+            if mm.status in ("starting", "loading") or mm.last_frame_id is None:
+                ph[2].info("Loading vision models (the first Hugging Face load can take a few minutes)…"
+                           if mm.spec.mode == "video" else "Preparing…")
+            else:
+                f = db.frame(mm.session_id, mm.last_frame_id)
+                al, ev = db.alerts(mm.session_id), db.events(mm.session_id)
+                if f:
+                    render(ph, f, al.to_dict("records"), ev.to_dict("records"), al, db.frames(mm.session_id), True)
+                ph[2].progress(mm.progress, text=f"Frame {mm.done}/{mm.total} · {mm.backend_name} · "
+                                                 f"{mm.n_alerts} alerts")
+            finish_mission_once(mm)
+
+        live_view()
+        return
 
     # replay mode: scrub through the selected session
     frames, _, events, alerts = load(sid)
     if frames.empty:
         return
-    idx = feed_col.slider("Replay frame", 0, len(frames) - 1, len(frames) - 1, key="replay")
+    ph = layout()
+    idx = ph[0].slider("Replay frame", 0, len(frames) - 1, len(frames) - 1, key="replay")
     f = frames.iloc[idx].to_dict()
     ts = f["ts"]
     a_list = [r for r in alerts.to_dict("records") if r["ts"] <= ts]
     e_list = [r for r in events.to_dict("records") if r["ts"] <= ts]
-    render(f, a_list, e_list, alerts[alerts["ts"] <= ts], frames.iloc[: idx + 1], False)
+    render(ph, f, a_list, e_list, alerts[alerts["ts"] <= ts], frames.iloc[: idx + 1], False)
 
 
 def page_logs() -> None:

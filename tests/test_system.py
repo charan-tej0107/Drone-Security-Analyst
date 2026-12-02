@@ -370,3 +370,19 @@ def test_hf_vlm_describes_real_frame():
     cv2.rectangle(img, (200, 120), (440, 260), (40, 40, 200), -1)
     r = HuggingFaceVLMAnalyzer().analyze(img, Telemetry(datetime.now(), 0, 0, 40, 90, 0, 0, "Main Gate"))
     assert r.description.startswith("Main Gate:") and len(r.description) > 20 and r.backend == "hf-blip"
+
+
+def test_background_mission_runs_without_the_page(db):
+    """Missions run in a worker thread, so switching dashboard pages doesn't stop processing."""
+    import mission_runner as mr
+
+    m = mr.start_mission(mr.MissionSpec(mode="text", script=SAMPLE_SCRIPT, label="Text frames"), db)
+    assert mr.start_mission(mr.MissionSpec(mode="simulation"), db) is m  # one mission at a time
+    m.join(60)
+    assert m.status == "done" and m.done == m.total == 14
+    assert len(db.frames(m.session_id)) == 14 and m.n_alerts == len(db.alerts(m.session_id)) > 0
+
+    stopped = mr.start_mission(mr.MissionSpec(mode="simulation", speed=0.2), db)
+    stopped.stop()
+    stopped.join(60)
+    assert stopped.status == "stopped" and stopped.done < 30
