@@ -124,13 +124,13 @@
 
 <!-- ============================================================ 3 -->
 <h2 class="pagebreak">3. Architecture and design</h2>
-<figure><img src="img/diagram_architecture.png" alt="Architecture">
+<figure><img src="img/diagram_architecture.png" alt="Architecture" style="max-height:175mm">
   <figcaption>Figure 1. Inputs → pluggable vision → tracker and rules engine → SQLite/FTS5 index → agent,
     summariser, dashboard and CLI.</figcaption></figure>
 <p>The pipeline (<code>pipeline.py</code>) is a set of <b>generators</b> that yield one result per frame.
   The same code drives the live dashboard, the command-line runner, the tests and the benchmark, so what is
   demoed is what is tested.</p>
-<figure><img src="img/diagram_frame_sequence.png" alt="Per-frame sequence" style="max-height:330px">
+<figure><img src="img/diagram_frame_sequence.png" alt="Per-frame sequence">
   <figcaption>Figure 2. What happens to one frame. Alerts reach the operator in the same step as the analysis.</figcaption></figure>
 <h3>Key design decisions</h3>
 <ol>
@@ -150,10 +150,10 @@
     size flat as the video and the conversation grow.</li>
   <li><b>Offline first.</b> Reviewers can run everything without keys or a GPU.</li>
 </ol>
-<div class="two">
-  <figure><img src="img/diagram_alert_flow.png" alt="Alert flow" style="max-height:430px">
+<div>
+  <figure class="pagebreak"><img src="img/diagram_alert_flow.png" alt="Alert flow" style="max-height:200mm">
     <figcaption>Figure 3. Alert decision flow for a detected person.</figcaption></figure>
-  <figure><img src="img/diagram_agent_context.png" alt="Agent and context" style="max-height:430px">
+  <figure><img src="img/diagram_agent_context.png" alt="Agent and context">
     <figcaption>Figure 4. Agent with context management and tool grounding.</figcaption></figure>
 </div>
 <p class="small">Architecture validation with AI: I described the problem and my seven-module plan to Claude

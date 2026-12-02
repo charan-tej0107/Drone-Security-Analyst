@@ -6,7 +6,7 @@ the report, use <https://mermaid.live>.
 ## 1. System architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Inputs
         SIM["Drone simulator<br/>telemetry: time, GPS, alt,<br/>heading, battery, status"]
         TXT["Text frames<br/>'Frame 1 | Time: 00:01 |<br/>Location: Gate | Blue truck'"]
@@ -58,51 +58,53 @@ sequenceDiagram
     participant I as Indexer (SQLite + FTS5)
     participant O as Operator (dashboard)
 
-    D->>V: frame + telemetry (time, zone, GPS, alt, battery)
-    V-->>T: FrameAnalysis(description, objects[label, colour, make, activity, bbox])
-    T->>T: match signature → new / re-appeared / moved / entered?
-    T-->>I: SecurityEvent ("Blue Ford F150 spotted at Garage, 12:00")
+    D->>V: frame + telemetry<br/>(time, zone, GPS, alt, battery)
+    V-->>T: FrameAnalysis<br/>description + objects<br/>(label, colour, make, activity, box)
+    T->>T: match signature →<br/>new / re-appeared / moved / entered?
+    T-->>I: SecurityEvent<br/>"Blue Ford F150 spotted at Garage, 12:00"
     T->>R: frame + track history
-    R->>R: night? loitering ≥ threshold? restricted zone? breach verb? repeat visits?
-    R-->>I: Alert(severity, message, recommendation)
-    R-->>O: live alert card + annotated evidence frame
-    V-->>I: frame row + objects + FTS text (with synonyms, e.g. F150 → truck)
+    R->>R: night? loitering? restricted zone?<br/>breach? repeat visits?
+    R-->>I: Alert<br/>(severity, message, recommendation)
+    R-->>O: live alert + evidence frame
+    V-->>I: frame row + objects + FTS text<br/>(synonyms, e.g. F150 → truck)
 ```
 
 ## 3. Alert decision flow (person in frame)
 
 ```mermaid
 flowchart TD
-    P[Person detected] --> A{Authorised?<br/>guard / staff}
+    P[Person detected] --> A{"Authorised?<br/>guard / staff"}
     A -- yes --> X[No alert]
-    A -- no --> N{Night window<br/>22:00–05:00?}
+    A -- no --> N{"Night?<br/>22:00–05:00"}
     N -- yes --> AH["after_hours_activity<br/>MEDIUM (HIGH at perimeter)"]
-    N -- no --> Z
-    AH --> Z{Restricted zone?<br/>Warehouse / Back Fence}
+    N -- next check --> Z{"Restricted zone?<br/>Warehouse / Back Fence"}
     Z -- yes --> RZ["restricted_zone<br/>CRITICAL at night, else HIGH"]
-    Z -- no --> L
-    RZ --> L{Same person, same zone<br/>≥3 sightings and ≥ threshold?}
+    Z -- next check --> L{"Loitering?<br/>same person, same zone,<br/>≥3 sightings ≥ threshold"}
     L -- yes --> LO["loitering · HIGH<br/>'loitering at Main Gate, 00:01'"]
-    L -- no --> B
-    LO --> B{Activity: climbing / forcing /<br/>trying a door?}
-    B -- yes --> PB["perimeter_breach · CRITICAL<br/>→ escalate, track until handover"]
-    B -- no --> E[Done – duplicates suppressed by cooldown]
-    PB --> E
+    L -- next check --> B{"Breach?<br/>climbing / forcing /<br/>trying a door"}
+    B -- yes --> PB["perimeter_breach · CRITICAL<br/>escalate, track until handover"]
+    B -- next check --> E["Done<br/>duplicates suppressed by cooldown"]
 ```
 
 ## 4. Agent with context management
 
 ```mermaid
 flowchart TD
-    Q["Operator question<br/>'When was it last seen?'"] --> M["ConversationMemory.resolve<br/>'it' → ford f150 (last entity)"]
-    M --> B{LLM backend configured?}
-    B -- Claude / Ollama --> P["Prompt = system rules<br/>+ SessionContext digest (bounded, ~2 KB)<br/>+ compressed older turns<br/>+ last 6 turns verbatim"]
-    P --> L["LLM tool-use loop (≤ 8 steps)"]
-    B -- no / failure --> OF["Offline planner<br/>intent + entity extraction"]
-    L & OF --> T["LangChain tools<br/>search_frames · list_events · list_alerts<br/>object_history · zone_activity · overview"]
-    T --> DB[(SQLite)]
-    DB --> T --> AN["Grounded answer<br/>+ evidence frame ids + tool trace"]
-    AN --> U["ConversationMemory.update<br/>store turn, compress oldest, track entities"]
+    subgraph S1["1 · Understand the question"]
+        direction LR
+        Q["Operator question<br/>'When was it last seen?'"] --> M["ConversationMemory.resolve<br/>'it' → Ford F150 (last entity)"]
+        M --> B{"LLM backend<br/>configured?"}
+        B -- Claude / Ollama --> P["Prompt = system rules<br/>+ SessionContext digest (~2 KB)<br/>+ compressed older turns<br/>+ last 6 turns verbatim"]
+        P --> L["LLM tool-use loop<br/>(≤ 8 steps)"]
+        B -- none / failure --> OF["Offline planner<br/>intent + entity extraction"]
+    end
+    subgraph S2["2 · Answer from the index"]
+        direction LR
+        T["LangChain tools<br/>search_frames · list_events · list_alerts<br/>object_history · zone_activity · overview"] <--> DB[(SQLite)]
+        T --> AN["Grounded answer<br/>+ evidence frame ids + tool trace"]
+        AN --> U["ConversationMemory.update<br/>store turn, compress oldest,<br/>track entities"]
+    end
+    S1 --> S2
 ```
 
 ## 5. Data model
