@@ -223,16 +223,12 @@ def page_live() -> None:
                                       "checked against security rules in real time.")
     with st.container():
         c1, c2, c3, c4 = st.columns([1.3, 1.6, 1, 1])
-        source = c1.radio("Source", ["Simulated patrol", "Text frames", "Upload video", "Sample video"],
+        source = c1.radio("Source", ["Simulated patrol", "Text frames", "Upload video"],
                           horizontal=False, help="Text frames = the assignment's format, e.g. "
                                                  "'Frame 1 | Time: 00:01 | Location: Gate | Blue truck at gate'")
         upload = None
         if source == "Upload video":
             upload = c2.file_uploader("Drone footage", type=["mp4", "avi", "mov", "mkv"])
-        elif source == "Sample video":
-            vids = sorted(config.SAMPLE_VIDEOS_DIR.glob("*.mp4"))
-            c2.selectbox("Sample", vids, format_func=lambda p: p.name, key="sample_vid") if vids else \
-                c2.warning("No sample videos – run `python scripts/make_sample_video.py`.")
         elif source == "Text frames":
             c2.text_area("Frames as text (one per line)", SAMPLE_SCRIPT, height=230, key="text_script")
         else:
@@ -244,7 +240,7 @@ def page_live() -> None:
                                help="auto: video → Claude VLM if ANTHROPIC_API_KEY is set, else local Hugging Face "
                                     "BLIP + YOLOS, else OpenCV · simulated patrol → scenario ground truth · "
                                     "text frames → text parser. hf = BLIP captions + YOLOS detection on CPU.")
-        if source in ("Upload video", "Sample video"):
+        if source == "Upload video":
             st.markdown("<div class='panel-title' style='margin-top:6px'>Video mission settings</div>",
                         unsafe_allow_html=True)
             v1, v2, v3, v4 = st.columns(4)
@@ -300,13 +296,11 @@ def page_live() -> None:
             spec.script = st.session_state.get("text_script", SAMPLE_SCRIPT)
         elif mode == "video":
             path = None
-            if source == "Upload video" and upload is not None:
+            if upload is not None:
                 path = Path(tempfile.gettempdir()) / f"dsa_{upload.name}"
                 path.write_bytes(upload.getbuffer())
-            elif source == "Sample video":
-                path = st.session_state.get("sample_vid")
             if not path:
-                st.warning("Choose a video first.")
+                st.warning("Upload a video first.")
                 return
             zone_sel = st.session_state.get("v_zone", "Main Gate")
             spec.video_path = Path(path)

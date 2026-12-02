@@ -61,7 +61,7 @@ python scripts/make_sample_video.py  # regenerate the sample video
 | Page | What it shows |
 |---|---|
 | **Overview** | KPIs, latest camera view per zone, alert feed, activity timeline, severity donut, site map with patrol path and alert hotspots |
-| **Live Monitoring** | Run a **simulated patrol**, **text frames** (editable, in the brief's format) or **video** (upload or sample). Video settings: start time, zone, sampling, loitering threshold. Missions run in the background, so you can switch pages while they process (progress and a Stop button in the sidebar). Shows the annotated live feed, telemetry, detections, live map, event log and replay slider |
+| **Live Monitoring** | Run a **simulated patrol**, **text frames** (editable, in the brief's format) or **video** (upload). Video settings: start time, zone, sampling, loitering threshold. Missions run in the background, so you can switch pages while they process (progress and a Stop button in the sidebar). Shows the annotated live feed, telemetry, detections, live map, event log and replay slider |
 | **Detection Logs** | Tracked objects (sightings, visits, zones, alerts), events and raw detections, with filters and CSV export |
 | **Security Alerts** | Severity cards, evidence frames, recommended responses, acknowledge/reopen |
 | **Frame Search** | Full-text and filtered search over indexed frames |
