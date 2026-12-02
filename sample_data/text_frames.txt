@@ -1,0 +1,15 @@
+# Assignment-style text frames: Frame N | Time | Location | what the camera sees
+Frame 1 | Time: 11:58 | Location: Gate | No activity, gate closed
+Frame 2 | Time: 12:00 | Location: Garage | Blue Ford F150 parked outside garage
+Frame 3 | Time: 12:20 | Location: Gate | Blue Ford F150 exiting through gate
+Frame 4 | Time: 18:40 | Location: Gate | Blue Ford F150 entering through gate
+Frame 5 | Time: 18:42 | Location: Garage | Blue Ford F150 parked outside garage
+Frame 6 | Time: 21:10 | Location: Loading Dock | White delivery van unloading, worker in hi-vis vest carrying boxes
+Frame 7 | Time: 23:57 | Location: Gate | Person in black hoodie standing near gate
+Frame 8 | Time: 23:59 | Location: Gate | Person in black hoodie pacing outside gate
+Frame 9 | Time: 00:01 | Location: Gate | Person in black hoodie loitering at gate
+Frame 10 | Time: 00:04 | Location: Back Fence | Person in black hoodie climbing fence
+Frame 11 | Time: 00:06 | Location: Warehouse | Person in black hoodie trying side door
+Frame 12 | Time: 00:09 | Location: Warehouse | Security guard inspecting side door
+Frame 13 | Time: 00:15 | Location: Gate | Blue Ford F150 entering through gate
+Frame 14 | Time: 00:30 | Location: Parking Lot | Silver Toyota Corolla parked, no people

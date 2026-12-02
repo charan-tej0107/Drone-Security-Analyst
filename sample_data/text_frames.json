@@ -1,0 +1,86 @@
+[
+ {
+  "frame": 1,
+  "time": "11:58",
+  "location": "Main Gate",
+  "description": "No activity, gate closed"
+ },
+ {
+  "frame": 2,
+  "time": "12:00",
+  "location": "Garage",
+  "description": "Blue Ford F150 parked outside garage"
+ },
+ {
+  "frame": 3,
+  "time": "12:20",
+  "location": "Main Gate",
+  "description": "Blue Ford F150 exiting through gate"
+ },
+ {
+  "frame": 4,
+  "time": "18:40",
+  "location": "Main Gate",
+  "description": "Blue Ford F150 entering through gate"
+ },
+ {
+  "frame": 5,
+  "time": "18:42",
+  "location": "Garage",
+  "description": "Blue Ford F150 parked outside garage"
+ },
+ {
+  "frame": 6,
+  "time": "21:10",
+  "location": "Loading Dock",
+  "description": "White delivery van unloading, worker in hi-vis vest carrying boxes"
+ },
+ {
+  "frame": 7,
+  "time": "23:57",
+  "location": "Main Gate",
+  "description": "Person in black hoodie standing near gate"
+ },
+ {
+  "frame": 8,
+  "time": "23:59",
+  "location": "Main Gate",
+  "description": "Person in black hoodie pacing outside gate"
+ },
+ {
+  "frame": 9,
+  "time": "00:01",
+  "location": "Main Gate",
+  "description": "Person in black hoodie loitering at gate"
+ },
+ {
+  "frame": 10,
+  "time": "00:04",
+  "location": "Back Fence",
+  "description": "Person in black hoodie climbing fence"
+ },
+ {
+  "frame": 11,
+  "time": "00:06",
+  "location": "Warehouse",
+  "description": "Person in black hoodie trying side door"
+ },
+ {
+  "frame": 12,
+  "time": "00:09",
+  "location": "Warehouse",
+  "description": "Security guard inspecting side door"
+ },
+ {
+  "frame": 13,
+  "time": "00:15",
+  "location": "Main Gate",
+  "description": "Blue Ford F150 entering through gate"
+ },
+ {
+  "frame": 14,
+  "time": "00:30",
+  "location": "Parking Lot",
+  "description": "Silver Toyota Corolla parked, no people"
+ }
+]
