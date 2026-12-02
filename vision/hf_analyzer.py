@@ -16,13 +16,13 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections import Counter
 from typing import Optional
 
 import cv2
 import numpy as np
 
 from models import DetectedObject, FrameAnalysis, Telemetry
-from vision.frame_renderer import nearest_color
 from vision.text_parser import parse_objects
 
 log = logging.getLogger(__name__)
@@ -72,16 +72,92 @@ def _load():
     return _MODELS
 
 
+def _gray_world(image: np.ndarray) -> np.ndarray:
+    """Cancel the lighting colour cast (e.g. teal or orange car-park lights) before naming colours."""
+    f = image.astype(np.float32)
+    means = f.reshape(-1, 3).mean(axis=0)
+    return np.clip(f * (means.mean() / np.maximum(means, 1.0)), 0, 255).astype(np.uint8)
+
+
+def _pixel_names(hsv: np.ndarray, v_ref: float) -> np.ndarray:
+    """Name every pixel; brightness is relative to the frame's brightest areas, so dim footage still has whites."""
+    h, s = hsv[:, 0].astype(int), hsv[:, 1].astype(int)
+    v = hsv[:, 2].astype(float) * (255.0 / max(v_ref, 1.0))
+    hue = np.select([(h < 8) | (h >= 170), h < 20, h < 33, h < 85, h < 128, h < 150],
+                    ["red", "orange", "yellow", "green", "blue", "purple"], "pink").astype(object)
+    names = hue.copy()
+    names[(hue == "blue") & (v < 110)] = "navy"
+    names[np.isin(hue, ["orange", "red"]) & (v < 140) & (s < 170)] = "brown"
+    low_sat = s < 45
+    names[low_sat] = np.where(v[low_sat] >= 140, "white", "gray")
+    names[v < 60] = "black"
+    return names
+
+
 def _region_color(image: np.ndarray, box: tuple[int, int, int, int], category: str) -> str:
+    """Dominant colour by per-pixel vote: clothing for people, paint for vehicles. "" when it can't be told."""
     x, y, w, h = box
-    if category == "person":  # torso: middle band, avoids head and legs
-        x0, x1, y0, y1 = x + w // 4, x + 3 * w // 4, y + h // 5, y + h // 2
-    else:  # central 60 %
-        x0, x1, y0, y1 = x + w // 5, x + 4 * w // 5, y + h // 5, y + 4 * h // 5
-    roi = image[max(0, y0):max(y0 + 1, y1), max(0, x0):max(x0 + 1, x1)]
+    H, W = image.shape[:2]
+    if category == "vehicle" and w * h > 0.6 * W * H:
+        return ""  # the vehicle fills the frame (camera beside or inside it): the box is mostly interior
+    if category == "person":
+        if h >= 2 * w:  # full body: chest to waist, below the face
+            y0, y1 = y + h // 5, y + h // 2
+        else:  # head and shoulders only: the lower part of the box is the torso
+            y0, y1 = y + int(h * 0.55), y + int(h * 0.95)
+        x0, x1 = x + w // 4, x + 3 * w // 4
+    elif category == "vehicle":  # lower body panels: the upper half is mostly windows
+        x0, x1, y0, y1 = x + w // 6, x + 5 * w // 6, y + int(h * 0.55), y + int(h * 0.9)
+    else:
+        x0, x1, y0, y1 = x + w // 6, x + 5 * w // 6, y + h // 6, y + 5 * h // 6
+    img = _gray_world(image)
+    roi = img[max(0, y0):max(y0 + 1, y1), max(0, x0):max(x0 + 1, x1)]
     if roi.size == 0:
         return ""
-    return nearest_color(tuple(float(c) for c in np.median(roi.reshape(-1, 3), axis=0)))
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    v_ref = float(np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 2], 98))
+    names = _pixel_names(hsv, v_ref)
+    if category == "person":  # ignore skin (faces, arms) unless it is nearly everything
+        skin = (hsv[:, 0] < 25) & (hsv[:, 1] > 40) & (hsv[:, 1] < 170) & (hsv[:, 2] > 60)
+        if skin.mean() < 0.7:
+            names = names[~skin]
+    counts = Counter(names.tolist())
+    total = sum(counts.values())
+    if category == "vehicle" and counts.get("black", 0) < 0.6 * total:
+        counts.pop("black", None)  # windows, tyres and shadows are dark on any car
+    if not counts:
+        return ""
+    name, n = counts.most_common(1)[0]
+    if category == "vehicle" and name in ("white", "gray"):
+        light = counts.get("white", 0) + counts.get("gray", 0)
+        name = "white" if counts.get("white", 0) > 0.6 * light else "silver"
+    return name if n >= 0.25 * total else ""
+
+
+def _inside_vehicle(box: tuple[int, int, int, int], vehicles: list[tuple[int, int, int, int]]) -> bool:
+    """A person whose box centre lies within a much larger vehicle box is an occupant seen through glass."""
+    x, y, w, h = box
+    cx, cy = x + w / 2, y + h / 2
+    return any(vx < cx < vx + vw and vy < cy < vy + vh and w * h < 0.5 * vw * vh for vx, vy, vw, vh in vehicles)
+
+
+def _dedupe(dets: list[tuple[str, float, tuple[int, int, int, int]]]):
+    """Drop a box that mostly overlaps a higher-scoring box of the same class (YOLOS often doubles up)."""
+    kept: list[tuple[str, float, tuple[int, int, int, int]]] = []
+    for name, score, box in sorted(dets, key=lambda d: -d[1]):
+        x, y, w, h = box
+        dup = False
+        for kname, _, (kx, ky, kw, kh) in kept:
+            if kname != name:
+                continue
+            iw = max(0, min(x + w, kx + kw) - max(x, kx))
+            ih = max(0, min(y + h, ky + kh) - max(y, ky))
+            if iw * ih > 0.6 * min(w * h, kw * kh):
+                dup = True
+                break
+        if not dup:
+            kept.append((name, score, box))
+    return kept
 
 
 def clean_caption(text: str) -> str:
@@ -126,7 +202,7 @@ class HuggingFaceVLMAnalyzer:
             x0, y0, x1, y1 = [round(v) for v in box.tolist()]
             x0, y0 = max(0, x0), max(0, y0)
             dets.append((name, float(score), (x0, y0, max(1, min(w, x1) - x0), max(1, min(h, y1) - y0))))
-        return dets
+        return _dedupe(dets)
 
     def analyze(self, image: np.ndarray, telemetry: Telemetry, ground_truth=None, note: str = "") -> FrameAnalysis:
         rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -140,15 +216,20 @@ class HuggingFaceVLMAnalyzer:
         cap_objs = parse_objects(caption, confidence=0.6)
         objects: list[DetectedObject] = []
         used: set[int] = set()
+        vehicle_boxes = [b for n, _, b in dets if COCO_MAP[n][0] == "vehicle"]
         for name, score, box in sorted(dets, key=lambda d: -d[1]):
             cat, disp = COCO_MAP[name]
-            color = _region_color(image, box, cat)
+            occupant = cat == "person" and _inside_vehicle(box, vehicle_boxes)
+            # seen through tinted glass, clothing colour is unreliable
+            color = "" if occupant else _region_color(image, box, cat)
             # borrow make/type + activity from a caption object of the same category
             match = next((i for i, o in enumerate(cap_objs) if o.category == cat and i not in used), None)
             activity, make = "", ""
             if match is not None:
                 used.add(match)
                 activity = cap_objs[match].activity
+            if occupant and not activity:
+                activity = "inside vehicle"
                 if cat == "vehicle" and cap_objs[match].make and cap_objs[match].make.lower() not in ("vehicle",):
                     make = cap_objs[match].make
             if cat == "vehicle":
