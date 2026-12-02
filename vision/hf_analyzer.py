@@ -14,6 +14,7 @@ while BLIP *generates* a free-text description, which is what the security log n
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Optional
 
@@ -83,10 +84,17 @@ def _region_color(image: np.ndarray, box: tuple[int, int, int, int], category: s
     return nearest_color(tuple(float(c) for c in np.median(roi.reshape(-1, 3), axis=0)))
 
 
+def clean_caption(text: str) -> str:
+    """Drop BLIP's degenerate tails, e.g. "with the text ` ` ` ` …" on frames with on-screen overlays."""
+    text = re.sub(r"(?:\s*[`'\".,:;|_-]){3,}.*$", "", text.strip())
+    text = re.sub(r"\s*,?\s*with the text\s*$", "", text)
+    return text.strip(" ,")
+
+
 class HuggingFaceVLMAnalyzer:
     name = "hf-blip"
 
-    def __init__(self, det_threshold: float = 0.7) -> None:
+    def __init__(self, det_threshold: float = 0.5) -> None:
         self.m = _load()
         self.det_threshold = det_threshold
         self.last_timing: dict[str, float] = {}
@@ -98,7 +106,7 @@ class HuggingFaceVLMAnalyzer:
         with torch.inference_mode():
             inputs = proc(images=rgb, text="a security camera view of", return_tensors="pt")
             out = model.generate(**inputs, max_new_tokens=40, num_beams=3, repetition_penalty=1.3)
-        return proc.decode(out[0], skip_special_tokens=True).strip()
+        return clean_caption(proc.decode(out[0], skip_special_tokens=True))
 
     def detect(self, rgb: np.ndarray) -> list[tuple[str, float, tuple[int, int, int, int]]]:
         import torch
@@ -155,10 +163,22 @@ class HuggingFaceVLMAnalyzer:
                 objects.append(DetectedObject(disp if cat == "object" else f"{disp}", cat, "", disp.lower(),
                                               activity, round(score, 2), box))
 
+        if not any(o.category in ("person", "vehicle") for o in objects):
+            # YOLOS is trained on photos and misses small or drawn figures (e.g. the synthetic sample video);
+            # the OpenCV shape detector adds lower-confidence candidates so the frame is not reported empty.
+            from vision.image_analyzer import OpenCVAnalyzer
+
+            extra = [o for o in OpenCVAnalyzer().analyze(image, telemetry).objects
+                     if o.category in ("person", "vehicle")]
+            objects.extend(extra)
+            if extra:
+                self.last_timing["opencv_assist"] = len(extra)
+
         counts: dict[str, int] = {}
         for o in objects:
             counts[o.category] = counts.get(o.category, 0) + 1
-        detected = ", ".join(f"{n} {c}{'s' if n > 1 else ''}" for c, n in counts.items()) or "no people or vehicles"
+        detected = (", ".join(f"{n} {c}{'s' if n > 1 else ''}" for c, n in counts.items())
+                    or "no people or vehicles detected")
         description = f"{telemetry.zone}: {caption[0].upper() + caption[1:] if caption else 'Scene'} — {detected}."
         hint = ""
         risky = ("climbing", "breaking", "fire", "smoke", "weapon", "gun", "knife", "fight", "lying on the ground")

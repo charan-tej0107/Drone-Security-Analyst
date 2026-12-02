@@ -166,6 +166,8 @@ def page_overview() -> None:
         ch = ui.activity_chart(objs, alerts)
         if ch is not None:
             st.altair_chart(ch, width="stretch")
+        else:
+            st.caption("No detections in this session")
     with c2:
         st.markdown("<div class='panel-title'>Alert severity</div>", unsafe_allow_html=True)
         ch = ui.severity_donut(alerts)
