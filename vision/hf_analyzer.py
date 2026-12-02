@@ -73,14 +73,22 @@ def _load():
 
 
 def _gray_world(image: np.ndarray) -> np.ndarray:
-    """Cancel the lighting colour cast (e.g. teal or orange car-park lights) before naming colours."""
+    """Cancel the lighting colour cast (e.g. teal or orange car-park lights) before naming colours.
+
+    The correction is capped at ±10 % per channel: when one coloured object fills most of the frame (a green
+    shirt in a close-up), its colour dominates the frame average and full correction would erase it."""
     f = image.astype(np.float32)
     means = f.reshape(-1, 3).mean(axis=0)
-    return np.clip(f * (means.mean() / np.maximum(means, 1.0)), 0, 255).astype(np.uint8)
+    gains = np.clip(means.mean() / np.maximum(means, 1.0), 1 / 1.1, 1.1)
+    return np.clip(f * gains, 0, 255).astype(np.uint8)
 
 
-def _pixel_names(hsv: np.ndarray, v_ref: float) -> np.ndarray:
-    """Name every pixel; brightness is relative to the frame's brightest areas, so dim footage still has whites."""
+def _pixel_names(hsv: np.ndarray, v_ref: float, sat_min: int = 45) -> np.ndarray:
+    """Name every pixel; brightness is relative to the frame's brightest areas, so dim footage still has whites.
+
+    Pixels below ``sat_min`` saturation count as white/gray/black. Clothing uses a lower cut-off (pastel
+    shirts such as sage or mint green sit at about 30-45, white shirts at 15-20 after white balance); car paint keeps
+    the higher one, because silver and white cars pick up tints from their surroundings."""
     h, s = hsv[:, 0].astype(int), hsv[:, 1].astype(int)
     v = hsv[:, 2].astype(float) * (255.0 / max(v_ref, 1.0))
     hue = np.select([(h < 8) | (h >= 170), h < 20, h < 33, h < 85, h < 128, h < 150],
@@ -88,7 +96,7 @@ def _pixel_names(hsv: np.ndarray, v_ref: float) -> np.ndarray:
     names = hue.copy()
     names[(hue == "blue") & (v < 110)] = "navy"
     names[np.isin(hue, ["orange", "red"]) & (v < 140) & (s < 170)] = "brown"
-    low_sat = s < 45
+    low_sat = s < sat_min
     names[low_sat] = np.where(v[low_sat] >= 140, "white", "gray")
     names[v < 60] = "black"
     return names
@@ -116,7 +124,7 @@ def _region_color(image: np.ndarray, box: tuple[int, int, int, int], category: s
         return ""
     hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV).reshape(-1, 3)
     v_ref = float(np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 2], 98))
-    names = _pixel_names(hsv, v_ref)
+    names = _pixel_names(hsv, v_ref, sat_min=30 if category == "person" else 45)
     if category == "person":  # ignore skin (faces, arms) unless it is nearly everything
         skin = (hsv[:, 0] < 25) & (hsv[:, 1] > 40) & (hsv[:, 1] < 170) & (hsv[:, 2] > 60)
         if skin.mean() < 0.7:
