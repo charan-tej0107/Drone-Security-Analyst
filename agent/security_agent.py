@@ -109,9 +109,10 @@ class OfflineAnalyst:
         # ---- inventory: "what objects were in the video?"
         if re.search(r"what (objects|things|did (you|the drone|it) see)|which objects|list (all )?(the )?objects|"
                      r"objects (were|in)|what was (seen|in the video|detected)|inventory|everything (you )?saw", q):
-            d = self._call(calls, "object_history", category=category)
+            d = self._call(calls, "object_history", category=category, zone=zone)
             if not d["objects"]:
-                return AgentAnswer("No objects were detected in this session.", self.name, calls)
+                where = f" at {zone}" if zone else " in this session"
+                return AgentAnswer(f"No objects were detected{where}.", self.name, calls)
             by_cat: dict[str, list] = {}
             for o in d["objects"]:
                 by_cat.setdefault(o["signature"].split(":")[0], []).append(o)
@@ -124,9 +125,38 @@ class OfflineAnalyst:
                                  f"{', '.join(o['zones'])} | {o['first_seen'][-5:]}–{o['last_seen'][-5:]}{auth} |")
             n = {c: len(v) for c, v in by_cat.items()}
             head = ", ".join(f"{v} {c}{'s' if v > 1 else ''}" for c, v in n.items())
-            return AgentAnswer(f"**{len(d['objects'])} distinct objects** were seen ({head}):\n\n"
+            where = f" at **{zone}**" if zone else ""
+            n_obj = len(d["objects"])
+            noun_verb = "object** was" if n_obj == 1 else "objects** were"
+            return AgentAnswer(f"**{n_obj} distinct {noun_verb} seen{where} ({head}):\n\n"
                                "| Type | Object | Sightings | Visits | Zones | Seen |\n|---|---|---|---|---|---|\n"
                                + "\n".join(lines), self.name, calls)
+
+        # ---- counts: "how many people were seen?", "how many trucks?"
+        mcount = re.search(r"how many (?:\w+ )?(people|persons|men|women|vehicles|cars|trucks|vans|animals|dogs|"
+                           r"objects|things)", q)
+        if mcount:
+            noun = mcount.group(1)
+            kw = {"trucks": "truck", "vans": "van", "dogs": "dog"}.get(noun, "")
+            cat = ("person" if noun in ("people", "persons", "men", "women") else
+                   "vehicle" if noun in ("vehicles", "cars", "trucks", "vans") else
+                   "animal" if noun in ("animals", "dogs") else "")
+            d = self._call(calls, "object_history", keyword=kw, category=cat, zone=zone)
+            objs = d["objects"]
+            where = f" at {zone}" if zone else ""
+            if not objs:
+                return AgentAnswer(f"No {noun} were seen{where}.", self.name, calls)
+            peak = max(o.get("max_in_frame", 1) for o in objs)
+            frames = sum(o["sightings"] for o in objs)
+            lines = [f"- **{o['object']}**: {o['sightings']} frame(s), {o['visits']} visit(s), "
+                     f"{o['first_seen'][-5:]}–{o['last_seen'][-5:]}, {', '.join(o['zones'])}" for o in objs]
+            note = (f" Up to **{peak}** were in view at the same time; the vision model can't always tell "
+                    "individuals apart, so treat distinct counts as a lower bound.") if peak > 1 else ""
+            singular = {"people": "person", "persons": "person", "men": "man", "women": "woman"}.get(
+                noun, noun[:-1] if noun.endswith("s") else noun)
+            label = singular if len(objs) == 1 else noun
+            return AgentAnswer(f"**{len(objs)} distinct {label}** recorded{where}, seen in {frames} frame(s) in "
+                               f"total.{note}\n\n" + "\n".join(lines), self.name, calls)
 
         # ---- entries / visit counts: "did the blue Ford F150 enter twice today?"
         nums = {"once": 1, "twice": 2, "thrice": 3, "three times": 3, "two times": 2, "four times": 4}
@@ -190,10 +220,12 @@ class OfflineAnalyst:
                                [e["frame_id"] for e in ev["events"]] + [a["frame_id"] for a in al["alerts"]])
 
         # ---- summary / overview
-        if re.search(r"summar|overview|what happened|brief|report|status", q):
-            from utils.summarizer import build_summary, summary_markdown
+        if re.search(r"summar|overview|what happened|brief|report|status|tl;?dr", q):
+            from utils.summarizer import build_summary, one_sentence_summary, summary_markdown
             calls.append({"tool": "get_session_overview", "args": {}, "result_preview": ""})
             s = build_summary(self.t["_db"], self.t["_sid"])
+            if re.search(r"\b(one|1|single)[- ](sentence|line)|tl;?dr|in short|briefly|short summary", q):
+                return AgentAnswer(one_sentence_summary(s), self.name, calls)
             return AgentAnswer(summary_markdown(s, compact=True), self.name, calls)
 
         # ---- recommendations

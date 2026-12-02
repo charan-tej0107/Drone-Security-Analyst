@@ -272,9 +272,31 @@ def test_text_script_formats_and_midnight_rollover():
                           "Time: 12:00 Location: garage Description: Blue Ford F150 spotted",
                           base_date=datetime(2026, 12, 1).date())
     assert [f.zone for f in frames] == ["Main Gate", "Main Gate", "Back Fence", "Garage"]
-    assert frames[0].timestamp == datetime(2026, 12, 1, 23, 30)
-    assert frames[1].timestamp == datetime(2026, 12, 2, 0, 1)  # rolled past midnight
-    assert frames[3].timestamp == datetime(2026, 12, 2, 12, 0)
+    # an untimed leading frame is placed one minute before the first explicit time
+    assert frames[0].timestamp == datetime(2026, 12, 1, 0, 0)
+    assert frames[1].timestamp == datetime(2026, 12, 1, 0, 1)
+    assert frames[3].timestamp == datetime(2026, 12, 1, 12, 0)
+    # times that go backwards roll over to the next day
+    night = parse_script("Time: 23:59, Location: Gate, Frame: Person at gate\n"
+                         "Time: 00:01, Location: Gate, Frame: Person loitering",
+                         base_date=datetime(2026, 12, 1).date())
+    assert night[1].timestamp == datetime(2026, 12, 2, 0, 1)
+
+
+def test_time_window_across_days_and_midnight(text_demo):
+    """'between 23:55 and 00:05' must find the person even when the session spans several days."""
+    db, sid, _ = text_demo
+    tools = {t.name: t for t in build_tools(AgentContext(db, sid))}
+    ev = json.loads(tools["list_events"].invoke({"category": "person", "start_time": "23:55",
+                                                 "end_time": "00:05"}))
+    assert ev["count"] >= 1 and all("hoodie" in e["object"] for e in ev["events"])
+    agent = SecurityAnalystAgent(db, sid, backend="offline")
+    assert "Person in black hoodie" in agent.ask("show people between 23:55 and 00:05").text
+    garage = agent.ask("what did you see at the garage?").text
+    assert "at **Garage**" in garage and "Person in black hoodie" not in garage
+    assert agent.ask("How many people were seen?").text.startswith("**")
+    one = agent.ask("Give me a one sentence summary").text
+    assert "\n" not in one and one.endswith(").")
 
 
 @pytest.fixture()

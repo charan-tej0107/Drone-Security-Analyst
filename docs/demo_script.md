@@ -12,7 +12,7 @@ The voiceover lines are a guide. Say them in your own words.
 
 ```powershell
 cd D:\FLYTBASE\Drone-Security-Analyst
-python -m pytest -q                     # should print 23 passed, 1 skipped
+python -m pytest -q                     # should print 24 passed, 1 skipped
 streamlit run app.py
 ```
 * Browser at 1600×900 or larger. Close unrelated tabs. Use dark mode.
@@ -71,7 +71,7 @@ streamlit run app.py
 | Terminal: `python scripts/benchmark.py --sizes 1000,10000 --render 0` (about 20 s), then open `docs/scalability.md` | "This benchmark ingests a synthetic week of frames through the whole pipeline. It handles hundreds of frames per second, and search queries stay in tens of milliseconds at 50,000 frames. The slowest, object history, takes about 2.6 seconds, and the doc says how I'd fix it." |
 | Point at the 40 s → 46 ms note | "The benchmark found a real problem: filtering by object took 40 seconds at 50,000 frames because of a missing index. After the fix it takes 46 milliseconds." |
 | Point at the vision-cost section | "The real bottleneck is the vision model, about 6 seconds per frame on CPU. Real time needs about three workers or one GPU, and the pipeline is built for that." |
-| Terminal: `python -m pytest -q` | "There are 24 automated tests, including one that checks the brief's three sample outputs word for word." |
+| Terminal: `python -m pytest -q` | "There are 25 automated tests, including one that checks the brief's three sample outputs word for word." |
 
 ## Closing line (end of the last clip)
 

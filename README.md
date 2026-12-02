@@ -50,7 +50,7 @@ Pick one:
 
 ```powershell
 streamlit run app.py                 # dashboard at http://localhost:8501 (first launch seeds a demo patrol)
-python -m pytest -q                  # 23 tests + 1 opt-in VLM test ($env:DSA_TEST_HF=1)
+python -m pytest -q                  # 24 tests + 1 opt-in VLM test ($env:DSA_TEST_HF=1)
 python run_cli.py --text sample_data/text_frames.txt --summary --ask "show all truck events" --ask "Did the blue Ford F150 enter twice today?"
 python run_cli.py --video sample_videos/night_patrol_sample.mp4 --backend hf --start 23:58 --zone "Main Gate"
 python scripts/benchmark.py          # scalability test → docs/scalability.md
@@ -109,7 +109,7 @@ agent/              LangChain tools · analyst agent (Claude / Ollama / offline)
 utils/summarizer.py one-sentence summary · digest · Claude briefing
 ui/components.py    theme, camera tiles, alert cards, SVG site map, Altair charts
 scripts/            benchmark.py (scalability) · make_sample_video.py
-tests/              24 unit + end-to-end tests (1 opt-in)
+tests/              25 unit + end-to-end tests (1 opt-in)
 docs/               feature spec · architecture · diagrams (+ img/) · testing · scalability · Report.pdf · demo_script
 ```
 
@@ -166,7 +166,7 @@ Testing details: [docs/testing.md](docs/testing.md).
 - [x] Code: VLM scripts (`vision/`), LangChain agent (`agent/`), context management (`agent/context.py`), tests (`tests/`)
 - [x] README with setup, run instructions, design decisions and AI tools
 - [x] Design artifacts: `docs/diagrams.md` + `docs/img/diagram_*.png`, feature spec, architecture
-- [x] Testing documentation: `docs/testing.md` (24 tests, scenarios, emergency responses)
+- [x] Testing documentation: `docs/testing.md` (25 tests, scenarios, emergency responses)
 - [x] Scalability test: `scripts/benchmark.py` → `docs/scalability.md`
 - [x] Report: `docs/Report.pdf`. Fill in the yellow placeholders (name, links, your reflection) and re-export
 - [ ] Demo videos with voiceover. Follow `docs/demo_script.md` and add the links above and in the report

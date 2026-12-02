@@ -23,6 +23,15 @@ def _span(t0: str, t1: str) -> str:
     return f"{a:{fmt}}–{b:{fmt}}"
 
 
+def _n(n: int, word: str) -> str:
+    """'1 frame', '3 frames'."""
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _times(n: int) -> str:
+    return {1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
 def _hm(ts: str) -> str:
     return datetime.fromisoformat(ts).strftime("%H:%M")
 
@@ -109,9 +118,9 @@ def one_sentence_summary(s: dict) -> str:
             if o.get("max_in_frame", 1) > 1:
                 who = f"up to {o['max_in_frame']} {'people' if o['category'] == 'person' else who + 's'} at once"
             parts.append(f"{who} {'were' if o.get('max_in_frame', 1) > 1 else 'was'} flagged at {zones} "
-                         f"({o['sightings']} frames, {o['visits']} visit{'s' if o['visits'] > 1 else ''})")
+                         f"({_n(o['sightings'], 'frame')}, {_n(o['visits'], 'visit')})")
         elif o["category"] == "vehicle":
-            parts.append(f"{o['object']} was seen {o['sightings']} times")
+            parts.append(f"{o['object']} was seen {_times(o['sightings'])}")
     if not parts:
         return (f"Between {span} the drone analysed {st['frames']} frames and saw "
                 f"{st['unique_objects']} distinct objects with no security concerns.")
@@ -134,7 +143,7 @@ def summary_markdown(s: dict, compact: bool = False) -> str:
     if sus:
         lines.append("**Objects of interest**")
         crowd = lambda o: f" (up to {o['max_in_frame']} at once)" if o.get("max_in_frame", 1) > 1 else ""
-        lines += [f"- {o['object']}{crowd(o)}: {o['sightings']} sightings / {o['visits']} visit(s), "
+        lines += [f"- {o['object']}{crowd(o)}: {_n(o['sightings'], 'sighting')} / {_n(o['visits'], 'visit')}, "
                   f"{o['first']}–{o['last']}, zones: {', '.join(o['zones'])}" for o in sus]
         lines.append("")
     if s["recommendations"] and not compact:

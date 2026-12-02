@@ -128,6 +128,16 @@ def parse_script(script: str, base_date: Optional[date] = None, default_start: s
         rows, raws = [_fields(ln) for ln in lines], lines
 
     frames: list[TextFrame] = []
+    # Frames before the first explicit time are placed one minute apart, ending one minute before it
+    # (so "Frame 1: Blue truck at gate" followed by "Time: 12:00 ..." is stamped 11:59, not 23:30).
+    first_timed = next((i for i, r in enumerate(rows) if _parse_time(str(r.get("time") or ""))), None)
+    if first_timed:
+        fh, fm = _parse_time(str(rows[first_timed]["time"]))
+        lead = datetime.combine(base_date, datetime.min.time()).replace(hour=fh, minute=fm)
+        lead -= timedelta(minutes=first_timed)
+        default_start = f"{lead:%H:%M}"
+        if lead.date() < base_date:
+            base_date = lead.date()
     h0, m0 = _parse_time(default_start) or (23, 30)
     current = datetime.combine(base_date, datetime.min.time()).replace(hour=h0, minute=m0)
     prev: Optional[datetime] = None

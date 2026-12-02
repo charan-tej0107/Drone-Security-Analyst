@@ -60,6 +60,61 @@ class AgentContext:
             return min(cands, key=lambda c: abs((c - mid).total_seconds()))
         return cands[1]
 
+    @staticmethod
+    def _clock(value: str) -> Optional[tuple[int, int]]:
+        v = {"midnight": "00:00", "noon": "12:00"}.get(value.strip().lower(), value.strip().lower())
+        m = re.match(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$", v)
+        if not m:
+            return None
+        h, mi, ap = int(m.group(1)), int(m.group(2) or 0), m.group(3)
+        if ap == "pm" and h < 12:
+            h += 12
+        if ap == "am" and h == 12:
+            h = 0
+        return h % 24, mi
+
+    def _frame_times(self) -> list[datetime]:
+        if not hasattr(self, "_ft"):
+            f = self.db.frames(self.session_id)
+            self._ft = sorted(datetime.fromisoformat(ts) for ts in f["ts"]) if not f.empty else []
+        return self._ft
+
+    def resolve_window(self, start: str = "", end: str = "") -> tuple[Optional[datetime], Optional[datetime]]:
+        """Turn a clock-time window into absolute datetimes inside a (possibly multi-day) session.
+
+        'between 23:55 and 00:05' becomes the occurrence of that window that covers the most frames, with the
+        end rolled past midnight when needed. ISO timestamps are used as given."""
+        def iso(v: str) -> Optional[datetime]:
+            try:
+                return datetime.fromisoformat(v.strip()) if v else None
+            except ValueError:
+                return None
+
+        s_iso, e_iso = iso(start), iso(end)
+        if (start and s_iso) or (end and e_iso):
+            return s_iso or self.parse_time(start), e_iso or self.parse_time(end, True)
+        cs, ce = (self._clock(start) if start else None), (self._clock(end) if end else None)
+        times = self._frame_times()
+        if not times or (cs is None and ce is None):
+            return self.parse_time(start), self.parse_time(end, True)
+        days = sorted({t.date() for t in times})
+        days = [days[0] - timedelta(days=1), *days]
+        best, best_n = (None, None), -1
+        for d in days:
+            day0 = datetime.combine(d, datetime.min.time())
+            s = day0.replace(hour=cs[0], minute=cs[1]) if cs else None
+            if ce:
+                e = day0.replace(hour=ce[0], minute=ce[1], second=59)
+                if s is not None and e < s:
+                    e += timedelta(days=1)  # window crosses midnight
+            else:
+                e = None
+            lo, hi = s or times[0], e or times[-1]
+            n = sum(lo <= t <= hi for t in times)
+            if n > best_n:
+                best, best_n = (s, e), n
+        return best
+
 
 def _fmt_ts(ts: str) -> str:
     try:
@@ -80,7 +135,7 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
     db, sid = ctx.db, ctx.session_id
 
     def _window(df: pd.DataFrame, start_time: str, end_time: str) -> pd.DataFrame:
-        s, e = ctx.parse_time(start_time), ctx.parse_time(end_time, is_end=True)
+        s, e = ctx.resolve_window(start_time, end_time)
         if s is not None:
             df = df[pd.to_datetime(df["ts"]) >= s]
         if e is not None:
@@ -105,11 +160,10 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
         Args: query – free text like 'blue truck' or 'person near gate'; category – person|vehicle|animal;
         color – e.g. 'blue'; zone – Main Gate|Parking Lot|Office|Warehouse|Loading Dock|Back Fence;
         start_time/end_time – 'HH:MM' or ISO timestamp; limit – max rows."""
-        df = ctx.indexer.search(query, category, color, zone, ctx.parse_time(start_time),
-                                ctx.parse_time(end_time, True), sid, limit=200)
-        if df.empty and query and (category or color or zone):  # relax text if structured filters given
-            df = ctx.indexer.search("", category, color, zone, ctx.parse_time(start_time),
-                                    ctx.parse_time(end_time, True), sid, limit=200)
+        s, e = ctx.resolve_window(start_time, end_time)
+        df = ctx.indexer.search(query, category, color, zone, s, e, sid, limit=200)
+        if df.empty and query and (category or color or zone or s or e):  # relax text if other filters given
+            df = ctx.indexer.search("", category, color, zone, s, e, sid, limit=200)
         rows = [{"frame_id": int(r.frame_id), "time": _fmt_ts(r.ts), "zone": r.zone, "description": r.description}
                 for r in df.head(limit).itertuples()]
         return json.dumps({"matches": len(df), "frames": rows})
@@ -159,15 +213,18 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
         return json.dumps({"count": len(df), "alerts": rows})
 
     @tool
-    def object_history(keyword: str = "", category: str = "") -> str:
+    def object_history(keyword: str = "", category: str = "", zone: str = "") -> str:
         """Track history of recognised objects across frames: how many times and when each object
-        (e.g. 'Ford F150', 'hoodie', 'van') was seen, number of separate visits and zones visited.
-        Args: keyword – matched against label/make/colour; category – person|vehicle|animal."""
+        (e.g. 'Ford F150', 'hoodie', 'van') was seen, number of separate visits, entries and zones visited.
+        Args: keyword – matched against label/make/colour; category – person|vehicle|animal;
+        zone – only sightings in this zone (e.g. 'Garage')."""
         objs = db.objects(sid)
         if objs.empty:
             return json.dumps({"objects": []})
         if category:
             objs = objs[objs["category"] == category.lower()]
+        if zone:
+            objs = objs[objs["zone"].str.lower() == zone.lower()]
         if keyword:
             kw = keyword.lower()
             words = TRUCK_WORDS if kw in ("truck", "pickup") else VAN_WORDS if kw == "van" else (kw,)

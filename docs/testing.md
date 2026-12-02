@@ -3,7 +3,7 @@
 ## How to run
 
 ```powershell
-python -m pytest -q                       # 23 automated tests, about 25 s, fully offline
+python -m pytest -q                       # 24 automated tests, about 30 s, fully offline
 $env:DSA_TEST_HF=1; python -m pytest -q   # + the Hugging Face VLM test (loads BLIP/YOLOS, slow)
 python scripts/benchmark.py               # scalability test → docs/scalability.md
 python run_cli.py --text - --summary --ask "show all truck events"   # end-to-end smoke test
@@ -38,7 +38,8 @@ Each test gets its own temporary SQLite database, so the suite never touches das
 | 21 | `test_conversation_memory_is_bounded_and_compresses` | Old turns compressed, entity tracking, pronoun resolution | Context management |
 | 22 | `test_session_context_is_bounded` | LLM session digest stays small | Context management / scalability |
 | 23 | `test_one_sentence_summary` | 1-sentence summary names the key subjects | Video summary (bonus) |
-| 24 | `test_hf_vlm_describes_real_frame` *(opt-in)* | BLIP + YOLOS load and produce a description | VLM |
+| 24 | `test_time_window_across_days_and_midnight` | "between 23:55 and 00:05" in a multi-day session; zone-scoped inventory ("what did you see at the garage?"); "how many people"; one-sentence summary on request | Agent robustness (found by unscripted questions) |
+| 25 | `test_hf_vlm_describes_real_frame` *(opt-in)* | BLIP + YOLOS load and produce a description | VLM |
 
 ## Scenario tests (dynamic inputs)
 
