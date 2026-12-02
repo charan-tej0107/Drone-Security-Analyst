@@ -259,8 +259,11 @@ def page_live() -> None:
                    "progress shows in the sidebar.")
 
     def layout():
+        # containers, not st.empty(): on each live refresh an empty placeholder would blank the old frame
+        # before the new one arrives (the page height collapses and everything jumps); a container keeps it
         feed_col, side_col = st.columns([1.75, 1])
-        return feed_col, feed_col.empty(), feed_col.empty(), side_col.empty(), side_col.empty(), st.empty()
+        return (feed_col, feed_col.container(), feed_col.container(), side_col.container(), side_col.container(),
+                st.container())
 
     def render(ph, rec_frame: dict, alerts_so_far: list, events_so_far: list, sess_alerts: pd.DataFrame,
                sess_frames: pd.DataFrame, live: bool) -> None:
