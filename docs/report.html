@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -21,7 +21,8 @@
   th { background: #fff; font-weight: 700; }
   td.num, th.num { text-align: right; }
   figure { margin: 10px 0; break-inside: avoid; text-align: center; }
-  figure img { max-width: 100%; border: 1px solid #000; filter: grayscale(100%); }
+  figure img { max-width: 100%; border: 1px solid #000; }
+  .shot img { width: 100%; max-height: 118mm; object-fit: contain; }
   figcaption { font-size: 8.8pt; color: #000; margin-top: 4px; }
   .cover { break-after: page; }
   .cover figure img { max-height: 96mm; width: auto; }
@@ -312,14 +313,10 @@ Frame 10: Back Fence: Person in black hoodie climbing fence.   [Time: 00:04, Loc
   Warehouse (7 frames, 1 visit), while Blue Ford F150 was flagged at Main Gate and Parking Lot (8 frames,
   4 visits) during the 23:30–00:25 patrol (30 frames, 12 alerts, threat level critical)."</i></p>
 
-<div class="two">
-  <figure><img src="img/ai_analyst.png" alt="AI analyst"><figcaption>Figure 5. Follow-up question answered with evidence and a recommendation.</figcaption></figure>
-  <figure><img src="img/security_alerts.png" alt="Alerts"><figcaption>Figure 6. Alerts with evidence frames and recommended responses.</figcaption></figure>
-</div>
-<div class="two">
-  <figure><img src="img/live_monitoring.png" alt="Live monitoring"><figcaption>Figure 7. Live monitoring: annotated feed, telemetry, detections, site map and log.</figcaption></figure>
-  <figure><img src="img/video_summary.png" alt="Video summary"><figcaption>Figure 8. Video summary: one sentence, key moments, objects of interest, actions.</figcaption></figure>
-</div>
+<figure class="shot"><img src="img/ai_analyst.png" alt="AI analyst"><figcaption>Figure 5. Follow-up question answered with evidence and a recommendation.</figcaption></figure>
+<figure class="shot"><img src="img/security_alerts.png" alt="Alerts"><figcaption>Figure 6. Alerts with evidence frames and recommended responses.</figcaption></figure>
+<figure class="shot"><img src="img/live_monitoring.png" alt="Live monitoring"><figcaption>Figure 7. Live monitoring: annotated feed, telemetry, detections, site map and log.</figcaption></figure>
+<figure class="shot"><img src="img/video_summary.png" alt="Video summary"><figcaption>Figure 8. Video summary: one sentence, key moments, objects of interest, actions.</figcaption></figure>
 
 <!-- ============================================================ 8 -->
 <h2 class="pagebreak">8. Testing and validation</h2>
