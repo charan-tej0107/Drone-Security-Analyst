@@ -43,12 +43,11 @@ _MODELS: dict = {}
 
 def hf_available() -> bool:
     """True when transformers/torch are installed and both models are in the local HF cache."""
-    try:
-        import torch  # noqa: F401
-        import transformers  # noqa: F401
-        from huggingface_hub import try_to_load_from_cache
-    except ImportError:
+    import importlib.util  # find_spec checks the install without importing torch (~9 s)
+
+    if any(importlib.util.find_spec(m) is None for m in ("torch", "transformers", "huggingface_hub")):
         return False
+    from huggingface_hub import try_to_load_from_cache
     return all(isinstance(try_to_load_from_cache(r, "config.json"), str) for r in (BLIP_MODEL, DETECTOR_MODEL))
 
 

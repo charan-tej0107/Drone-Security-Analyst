@@ -44,11 +44,9 @@ OLLAMA_MODEL = os.getenv("DSA_OLLAMA_MODEL", "")  # e.g. "llama3.1" – empty di
 
 def claude_available() -> bool:
     """True when the Anthropic SDK is installed and an API key is explicitly configured."""
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return bool(os.getenv("ANTHROPIC_API_KEY"))
+    import importlib.util  # find_spec checks the install without paying the ~10 s import cost
+
+    return bool(os.getenv("ANTHROPIC_API_KEY")) and importlib.util.find_spec("anthropic") is not None
 
 
 # --------------------------------------------------------------------------- property / site

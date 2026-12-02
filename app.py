@@ -14,7 +14,6 @@ import pandas as pd
 import streamlit as st
 
 import config
-from agent.security_agent import SecurityAnalystAgent
 from database.db import get_db
 from database.frame_indexer import FrameIndexer
 from drone.text_frames import SAMPLE_SCRIPT
@@ -472,9 +471,11 @@ def page_agent() -> None:
                                           "the indexed frames, events and alerts via LangChain tools.")
     key = f"agent_{sid}"
     if key not in st.session_state:
+        from agent.security_agent import SecurityAnalystAgent  # LangChain loads only when the analyst opens
+
         st.session_state[key] = SecurityAnalystAgent(db, sid)
         st.session_state[f"chat_{sid}"] = []
-    agent: SecurityAnalystAgent = st.session_state[key]
+    agent = st.session_state[key]
     chat: list = st.session_state[f"chat_{sid}"]
     frames = db.frames(sid)
     fl = frame_lookup(frames)
