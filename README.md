@@ -29,7 +29,8 @@ sentence or a full report.
 [Setup](#setup) · [Running](#running) · [How it works](#how-it-works) · [Security rules](#security-rules) ·
 [Analyst agent](#analyst-agent) · [Configuration](#configuration) · [CLI reference](#cli-reference) ·
 [Data storage](#data-storage) · [Performance](#performance) · [Architecture](#architecture) ·
-[Design decisions](#design-decisions) · [Troubleshooting](#troubleshooting) · [Screenshots](#screenshots)
+[Design decisions](#design-decisions) · [Limitations](#limitations-and-next-steps) ·
+[Troubleshooting](#troubleshooting) · [Screenshots](#screenshots)
 
 ## Setup
 
@@ -284,6 +285,23 @@ docs/               feature spec · architecture · diagrams (+ img/) · testing
    size doesn't grow with video length or chat length. Details are fetched on demand.
 7. **Offline first.** Graders can run everything without keys or a GPU. Better models are drop-in
    upgrades.
+
+## Limitations and next steps
+
+* **Generic local captions.** BLIP-base can't name vehicle makes. Next: run the Claude VLM path end to end,
+  or a stronger open model such as Qwen2-VL or Florence-2 on a GPU.
+* **Weak offline fallback.** OpenCV reaches precision about 0.75 and recall about 0.35 on synthetic frames.
+  Use the Hugging Face models or Claude for real footage.
+* **Speed.** The local VLM takes about 6 s per frame on CPU. Real time needs a GPU or a small worker pool
+  (see [scalability](docs/scalability.md)).
+* **Simulated telemetry.** Video files have no flight log, so telemetry for uploaded video is simulated. A
+  real deployment would read live FlytBase drone telemetry and RTSP video.
+* **Lookalike objects merge.** Two identical blue F150s share one signature. Next: licence-plate OCR and
+  appearance embeddings (CLIP / re-ID).
+* **Search and scale.** Next: a vector index for semantic frame search, pre-aggregated track tables
+  (object history is 2.6 s at 50,000 frames) and Postgres for multi-site use.
+* **Fixed rules.** Next: per-site anomaly baselines (what is normal at the gate on a Tuesday) alongside the
+  rules.
 
 ## Troubleshooting
 
