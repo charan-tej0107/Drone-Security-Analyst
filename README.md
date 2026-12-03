@@ -18,7 +18,7 @@ sentence or a full report.
 | Real-time alerts from predefined rules | 9 rules, e.g. *"Person in black hoodie loitering at Main Gate, 00:01 at night"* |
 | Frame-by-frame indexing, query by time or object | SQLite + FTS5. *"show all truck events"* |
 | Feature spec, architecture, tests | [feature_spec](docs/feature_spec.md) · [architecture](docs/architecture.md) · [diagrams](docs/diagrams.md) (+ PNGs in `docs/img/`) · [testing](docs/testing.md) · [scalability](docs/scalability.md) |
-| Report (PDF) | [docs/Report.pdf](docs/Report.pdf) (source: [docs/report.html](docs/report.html)) |
+| Report (PDF) | [docs/Report.pdf](docs/Report.pdf) |
 | VLM scripts, LangChain agent, context management | [`vision/`](vision) · [`agent/`](agent) · [`agent/context.py`](agent/context.py) |
 | **Bonus:** video summary, follow-up questions | One-sentence summary plus report. *"What objects were in the video?"*, *"When was **it** last seen?"* |
 
