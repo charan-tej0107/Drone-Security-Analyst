@@ -24,12 +24,19 @@ sentence or a full report.
 
 ---
 
+## Contents
+
+[Setup](#setup) · [Running](#running) · [How it works](#how-it-works) · [Security rules](#security-rules) ·
+[Analyst agent](#analyst-agent) · [Configuration](#configuration) · [CLI reference](#cli-reference) ·
+[Data storage](#data-storage) · [Performance](#performance) · [Architecture](#architecture) ·
+[Design decisions](#design-decisions) · [Troubleshooting](#troubleshooting) · [Screenshots](#screenshots)
+
 ## Setup
 
 Requires Python 3.10 or newer. Tested on Windows 11 with Python 3.11, CPU only.
 
 ```powershell
-git clone https://github.com/<your-username>/Drone-Security-Analyst.git; cd Drone-Security-Analyst
+git clone https://github.com/charan-tej0107/Drone-Security-Analyst.git; cd Drone-Security-Analyst
 python -m venv .venv; .venv\Scripts\activate         # optional
 pip install -r requirements.txt
 ```
@@ -86,6 +93,149 @@ A: **Yes** – the **Blue Ford F150** entered the property **twice** (18:40 at M
 
 ---
 
+## How it works
+
+Every frame, from any source, goes through the same five steps:
+
+1. **Ingest.** A frame arrives with drone telemetry (time, position, altitude, heading, battery, zone).
+   It comes from the scripted simulator, a line of text in the brief's format, or a frame sampled from a
+   video (at most one every `DSA_FRAME_SAMPLE_SECONDS`, at least 15 frames for short clips).
+2. **Describe.** The vision backend returns a one-line description plus a list of objects, each with a
+   category (person, vehicle, animal…), colour, make/type, activity and a bounding box.
+3. **Track.** Each object gets an attribute signature such as `vehicle:blue:ford f150`. The tracker
+   matches it against earlier passes and logs an **event** only when something changes: first sighting,
+   reappearance (a new visit), zone change or entry through the gate.
+4. **Check rules.** The [rules engine](#security-rules) turns tracks and telemetry into graded alerts.
+   Identical alerts are suppressed for 10 minutes, so one loiterer doesn't flood the feed.
+5. **Index.** The frame, objects, events and alerts are written to SQLite, and the description goes into
+   an FTS5 full-text index, ready for search and for the analyst agent.
+
+### The demo site
+
+The simulator and the site map model a fictional gated warehouse, **Northgate Logistics Yard**
+(about 200 m × 140 m), with the drone dock in the middle:
+
+| Zone | Type |
+|---|---|
+| Main Gate | perimeter |
+| Parking Lot, Office, Garage, Loading Dock | normal |
+| Warehouse | restricted |
+| Back Fence | restricted, perimeter |
+
+Zones and their sizes live in [`config.py`](config.py). Change them there to model a different property.
+
+## Security rules
+
+Nine rules run on every frame ([`detection/security_rules.py`](detection/security_rules.py)). "Night"
+means 22:00–05:00. Registered staff and vehicles (security guard, hi-vis worker, white delivery van,
+silver Toyota Corolla) never trigger the person or vehicle rules.
+
+| Rule | Fires when | Severity |
+|---|---|---|
+| `perimeter_breach` | A person is climbing, cutting, jumping or forcing their way in | critical |
+| `restricted_zone` | A person is inside the Warehouse or at the Back Fence | critical at night, else high |
+| `loitering` | The same person is seen 3+ times in one zone over 3+ minutes | high |
+| `after_hours_activity` | A person is seen at night | high at a perimeter zone, else medium |
+| `repeated_vehicle` | The same vehicle makes 3+ separate visits within 24 h | medium (high at night after 4+ visits) |
+| `vlm_flag` | The vision model itself notes something suspicious | medium |
+| `low_battery` | Drone battery is below 25 % | medium |
+| `vehicle_after_hours` | An unregistered vehicle is at the Main Gate at night | low |
+| `animal_activity` | An animal is near a perimeter zone | low |
+
+Each alert carries a recommended response, the evidence frame and the object's signature. Thresholds
+(night hours, loitering time, visit counts, cooldown, registered signatures) are fields of `RuleConfig`
+in [`config.py`](config.py).
+
+## Analyst agent
+
+The agent answers questions about the recorded session through six LangChain tools
+([`agent/tools.py`](agent/tools.py)). The tools are its only access to the data, so every answer is
+grounded in the database and cites frames.
+
+| Tool | Returns |
+|---|---|
+| `get_session_overview` | Time span, frame/detection/object counts, alerts by severity, activity per zone |
+| `search_frames` | Full-text search over frame descriptions, filterable by category, colour, zone and time |
+| `list_events` | First sightings, reappearances, zone changes and entries in time order |
+| `list_alerts` | Alerts, newest first, filterable by severity, rule, zone and time |
+| `object_history` | How many times, when and where an object was seen, with visit and entry counts |
+| `zone_activity` | Per-zone frames, detections by category and alerts |
+
+It runs on Claude when `ANTHROPIC_API_KEY` is set, on Ollama when `DSA_OLLAMA_MODEL` is set, and on a
+built-in offline planner otherwise, so it works with no LLM at all. Follow-ups such as *"when was **it**
+last seen?"* are resolved against the previous answer ([`agent/context.py`](agent/context.py)).
+
+Questions to try:
+
+* *What happened tonight?* · *Show all truck events* · *List critical alerts*
+* *Did the blue Ford F150 enter twice today?* · *When was it last seen?*
+* *Who was at the Back Fence after midnight?* · *Zone activity at Main Gate*
+
+## Configuration
+
+All settings are optional. Put them in `.env` (copy [`.env.example`](.env.example)) or set them as
+environment variables.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | _(unset)_ | Enables Claude for frame analysis, the analyst agent and the AI briefing |
+| `DSA_CLAUDE_MODEL` | `claude-opus-5-5` | Claude model for the agent and briefing |
+| `DSA_CLAUDE_VISION_MODEL` | same as above | Claude model for frame analysis |
+| `DSA_OLLAMA_MODEL` | _(unset)_ | Local Ollama model for the agent, e.g. `llama3.1` |
+| `DSA_VISION_BACKEND` | `auto` | `auto` · `claude` · `hf` · `opencv` · `simulated` |
+| `DSA_AGENT_BACKEND` | `auto` | `auto` · `claude` · `ollama` · `offline` |
+| `DSA_FRAME_SAMPLE_SECONDS` | `2.0` | Maximum gap between sampled video frames |
+| `DSA_MAX_VIDEO_FRAMES` | `60` | Cap on frames taken from one video |
+| `DSA_DB_PATH` | `data/drone_security.db` | SQLite database location |
+| `DSA_DEBUG` | `false` | Extra logging |
+
+With `auto`, video uses Claude if a key is set, else the local BLIP + YOLOS models if they are
+downloaded, else OpenCV. The simulated patrol uses the scenario's ground truth, and text frames use the
+text parser. If a model call fails on a frame, that frame falls back to the offline analyzer.
+
+## CLI reference
+
+`run_cli.py` prints logs, alerts and answers in the brief's format.
+
+| Option | Meaning |
+|---|---|
+| `--text FILE` | Process a text-frame script (`-` for the built-in sample) |
+| `--simulate` | Run the scripted night patrol |
+| `--video FILE` | Process a video file |
+| `--backend NAME` | Vision backend: `auto` · `hf` · `claude` · `opencv` · `simulated` · `text` |
+| `--start HH:MM` | Video only: timestamp of the first frame (default `23:58`) |
+| `--zone NAME` | Video only: zone the drone is over, or `patrol` to move between zones (default `Main Gate`) |
+| `--ask "QUESTION"` | Ask the analyst agent; repeat for several questions |
+| `--summary` | Print the session summary |
+| `-q`, `--quiet` | Only logs and alerts, no per-frame lines |
+
+Choose one of `--text`, `--simulate` or `--video`.
+
+## Data storage
+
+Everything is stored locally under `data/` (git-ignored):
+
+* `data/drone_security.db`: SQLite with tables `sessions`, `frames`, `objects`, `events`, `alerts` and
+  the FTS5 index `frames_fts`. Each mission is a separate session; pick one in the dashboard sidebar.
+* `data/frames/`: the annotated frame images shown in the dashboard and used as alert evidence.
+
+To start fresh, use **Data management** in the dashboard sidebar or delete the `data/` folder. The
+ER diagram is in [docs/diagrams.md](docs/diagrams.md).
+
+## Performance
+
+From [docs/scalability.md](docs/scalability.md) (16-thread CPU, no GPU):
+
+* **Pipeline:** 435–856 frames/s for text frames, with every frame tracked, rule-checked and indexed;
+  50,000 frames fit in a 51 MB database.
+* **Queries:** full-text and alert lookups take tens of milliseconds at 50,000 frames.
+* **Agent context:** the session digest stays at about 600 tokens whether the session has 1,000 or
+  50,000 frames.
+* **Vision model:** BLIP + YOLOS on CPU takes about 6 s per frame, so the model, not the pipeline, sets
+  real-time throughput. A GPU or 2–3 worker processes keep up with one drone at one frame every 2 s.
+
+---
+
 ## Architecture
 
 ```
@@ -135,20 +285,26 @@ docs/               feature spec · architecture · diagrams (+ img/) · testing
 7. **Offline first.** Graders can run everything without keys or a GPU. Better models are drop-in
    upgrades.
 
-## Limitations and next steps
+## Troubleshooting
 
-* **OpenCV fallback is weak:** precision about 0.75, recall about 0.35 on synthetic frames. Use HF or
-  Claude for real footage.
-* **HF on CPU takes 2–6 s per frame.** Real-time needs a GPU or a small worker pool (see
-  [scalability](docs/scalability.md)).
-* **Video files have no flight log**, so telemetry for uploaded video is simulated. A real deployment
-  would read FlytBase drone telemetry.
-* **Lookalike objects merge:** two identical blue F150s share one signature. Next steps: licence-plate
-  OCR, appearance embeddings (CLIP / re-ID) for identity, a vector index for semantic frame search, and
-  live RTSP ingest.
+| Problem | Fix |
+|---|---|
+| Video shows few or no detections | Install the local models (see [Setup](#setup)) or set `ANTHROPIC_API_KEY`. The OpenCV fallback only finds large moving shapes |
+| A real video raises no alerts | Most rules depend on time and place. Set the start time to night (e.g. 23:58) and the zone to Main Gate or Back Fence, and sample enough frames (lower "Max seconds between frames") |
+| First video mission is slow to start | The first Hugging Face load reads about 1 GB from disk; later missions reuse the loaded models |
+| About 6 s per frame | Expected for BLIP + YOLOS on CPU; use Claude or a GPU for faster analysis |
+| Agent gives short, templated answers | No LLM is configured, so the offline planner is answering. Set `ANTHROPIC_API_KEY` or `DSA_OLLAMA_MODEL` |
+| Dashboard shows old sessions | Pick the session in the sidebar, or clear data under **Data management** |
 
-Testing details: [docs/testing.md](docs/testing.md).
+## Screenshots
 
+| | |
+|---|---|
+| ![Live monitoring](docs/img/live_monitoring.png) **Live Monitoring** | ![Security alerts](docs/img/security_alerts.png) **Security Alerts** |
+| ![Detection logs](docs/img/detection_logs.png) **Detection Logs** | ![Frame search](docs/img/frame_search.png) **Frame Search** |
+| ![AI analyst](docs/img/ai_analyst.png) **AI Analyst** | ![Video summary](docs/img/video_summary.png) **Video Summary** |
+
+## Report
 
 Re-export the report after editing `docs/report.html`:
 ```powershell
