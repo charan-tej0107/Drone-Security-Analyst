@@ -135,18 +135,6 @@ docs/               feature spec · architecture · diagrams (+ img/) · testing
 7. **Offline first.** Graders can run everything without keys or a GPU. Better models are drop-in
    upgrades.
 
-## AI tools used in development
-
-| Tool | Used for | Impact |
-|---|---|---|
-| **Claude Code** (Opus 5.5, desktop app) | Turned my 7-module plan and reference dashboard screenshots into the modular codebase. Generated the rules engine, signature tracker, SQLite/FTS5 schema, LangChain tools and agent loop, BLIP + YOLOS fusion, text parser, Streamlit UI, tests, benchmark and docs. Drove the running dashboard in its browser pane to find UI bugs. Reproduced and fixed the Detection Logs crash I reported, diagnosed why my phone video raised no alerts (3 frames, a daytime timestamp, zone hopping), fixed the Ruff warnings VS Code showed me, and audited the project against the brief twice, closing 7 gaps | I set the plan and priorities, tested with my own video, reported bugs, and decided which gaps to close. _[Add your own estimate of time saved and what you changed yourself]_ |
-| **Claude (VLM / agent backend)** | Optional runtime backend for frame analysis (structured outputs) and the analyst agent (tool use) | Best-quality descriptions and reasoning when a key is available |
-| **Hugging Face** BLIP + YOLOS | Local VLM backend | Meaningful captions and detections offline |
-
-> **Before submitting:** add your own reflection here and in the report (section 10). Say what you
-> customised yourself, where the AI was wrong and you corrected it, and what was new to you. The brief
-> asks for specifics, e.g. "Claude Code generated the LangChain agent; I customised the prompt and rules".
-
 ## Limitations and next steps
 
 * **OpenCV fallback is weak:** precision about 0.75, recall about 0.35 on synthetic frames. Use HF or
@@ -161,17 +149,6 @@ docs/               feature spec · architecture · diagrams (+ img/) · testing
 
 Testing details: [docs/testing.md](docs/testing.md).
 
-## Submission checklist
-
-- [x] Code: VLM scripts (`vision/`), LangChain agent (`agent/`), context management (`agent/context.py`), tests (`tests/`)
-- [x] README with setup, run instructions, design decisions and AI tools
-- [x] Design artifacts: `docs/diagrams.md` + `docs/img/diagram_*.png`, feature spec, architecture
-- [x] Testing documentation: `docs/testing.md` (26 tests, scenarios, emergency responses)
-- [x] Scalability test: `scripts/benchmark.py` → `docs/scalability.md`
-- [x] Report: `docs/Report.pdf`. Fill in the yellow placeholders (name, links, your reflection) and re-export
-- [ ] Demo videos with voiceover. Follow `docs/demo_script.md` and add the links above and in the report
-- [ ] Private GitHub repo with **assignments@flytbase.com** added as a collaborator
-- [ ] Email: report PDF + video links (view access for anyone with the link)
 
 Re-export the report after editing `docs/report.html`:
 ```powershell
