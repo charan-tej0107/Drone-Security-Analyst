@@ -304,9 +304,4 @@ docs/               feature spec · architecture · diagrams (+ img/) · testing
 | ![Detection logs](docs/img/detection_logs.png) **Detection Logs** | ![Frame search](docs/img/frame_search.png) **Frame Search** |
 | ![AI analyst](docs/img/ai_analyst.png) **AI Analyst** | ![Video summary](docs/img/video_summary.png) **Video Summary** |
 
-## Report
 
-Re-export the report after editing `docs/report.html`:
-```powershell
-& "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --no-pdf-header-footer --print-to-pdf="$PWD\docs\Report.pdf" "file:///$($PWD -replace '\\','/')/docs/report.html"
-```
