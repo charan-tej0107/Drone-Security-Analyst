@@ -1,5 +1,7 @@
+# Core app: what Streamlit Community Cloud installs. Runs fully offline
+# (simulated patrol, text frames, OpenCV video) or with Claude via ANTHROPIC_API_KEY.
 streamlit>=1.40
-opencv-python>=4.9
+opencv-python-headless>=4.9,<5   # 5.x removed cv2.HOGDescriptor (used by the OpenCV fallback)
 numpy>=1.26
 pandas>=2.1
 altair>=5.0
@@ -7,13 +9,4 @@ pydantic>=2.5
 python-dotenv>=1.0
 langchain-core>=0.3
 langgraph>=0.2
-pytest>=8.0
-
-# Local VLM backend: Hugging Face BLIP captioning + YOLOS-tiny detection (CPU is fine)
-torch>=2.2
-transformers>=4.40
-huggingface_hub>=0.23
-
-# Optional AI backends (the app also runs fully offline without them)
 anthropic>=0.70        # Claude VLM frame analysis + Claude analyst agent (needs ANTHROPIC_API_KEY)
-langchain-ollama>=0.2  # local LLM analyst via Ollama (set DSA_OLLAMA_MODEL)

@@ -1,0 +1,10 @@
+# Full local install: core app + local VLM + tests.  pip install -r requirements-local.txt
+-r requirements.txt
+
+# Local VLM backend: Hugging Face BLIP captioning + YOLOS-tiny detection (CPU is fine, ~1 GB of models)
+torch>=2.2
+transformers>=4.40
+huggingface_hub>=0.23
+
+langchain-ollama>=0.2  # local LLM analyst via Ollama (set DSA_OLLAMA_MODEL)
+pytest>=8.0

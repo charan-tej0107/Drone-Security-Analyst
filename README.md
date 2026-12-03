@@ -30,7 +30,8 @@ sentence or a full report.
 [Analyst agent](#analyst-agent) · [Configuration](#configuration) · [CLI reference](#cli-reference) ·
 [Data storage](#data-storage) · [Performance](#performance) · [Architecture](#architecture) ·
 [Design decisions](#design-decisions) · [Limitations](#limitations-and-next-steps) ·
-[Troubleshooting](#troubleshooting) · [Screenshots](#screenshots)
+[Troubleshooting](#troubleshooting) · [Deploying](#deploying-to-streamlit-community-cloud) ·
+[Screenshots](#screenshots)
 
 ## Setup
 
@@ -39,15 +40,18 @@ Requires Python 3.10 or newer. Tested on Windows 11 with Python 3.11, CPU only.
 ```powershell
 git clone https://github.com/charan-tej0107/Drone-Security-Analyst.git; cd Drone-Security-Analyst
 python -m venv .venv; .venv\Scripts\activate         # optional
-pip install -r requirements.txt
+pip install -r requirements-local.txt   # full install: app + local vision models + tests
 ```
+
+`requirements.txt` is the core app only (what Streamlit Cloud installs). `requirements-local.txt` adds
+torch, transformers, the Ollama client and pytest.
 
 **Vision models.** Everything runs without them, but real video gets much better with a model.
 Pick one:
 
-* **Local, no API key:** Hugging Face BLIP + YOLOS-tiny, about 1 GB, downloaded once and run on CPU:
+* **Local, no API key:** Hugging Face BLIP + YOLOS-tiny, about 1 GB, downloaded once and run on CPU
+  (the packages come with `requirements-local.txt`):
   ```powershell
-  pip install torch transformers
   python -c "from huggingface_hub import snapshot_download as d; [d(r) for r in ('Salesforce/blip-image-captioning-base','hustvl/yolos-tiny')]"
   ```
 * **Claude (best quality):** copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY=...`. This
@@ -313,6 +317,25 @@ docs/               feature spec · architecture · diagrams (+ img/) · testing
 | About 6 s per frame | Expected for BLIP + YOLOS on CPU; use Claude or a GPU for faster analysis |
 | Agent gives short, templated answers | No LLM is configured, so the offline planner is answering. Set `ANTHROPIC_API_KEY` or `DSA_OLLAMA_MODEL` |
 | Dashboard shows old sessions | Pick the session in the sidebar, or clear data under **Data management** |
+
+## Deploying to Streamlit Community Cloud
+
+1. Push the repo to GitHub and sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub.
+   Allow access to private repositories if the repo is private.
+2. **Create app** from your GitHub repo: repository `charan-tej0107/Drone-Security-Analyst`,
+   branch `main`, main file `app.py`.
+3. **Advanced settings**: Python **3.11**. Optionally add secrets (they become environment variables):
+   ```toml
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   ```
+4. Click **Deploy**. The first build takes a few minutes; the first launch seeds a demo patrol.
+
+Notes for the hosted app:
+
+* Cloud installs only `requirements.txt`, so there is **no local BLIP + YOLOS** (too large for the free
+  tier's memory). Simulated patrol, text frames and the agent work fully; uploaded video uses OpenCV, or
+  Claude if `ANTHROPIC_API_KEY` is set.
+* Storage is temporary: the database and uploads reset whenever the app restarts or sleeps.
 
 ## Screenshots
 
